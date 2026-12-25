@@ -44,7 +44,9 @@ Repository Settings > Secrets and variables > Actions > Variables:
 
 | Variable | Effect |
 | --- | --- |
-| `US_ONLY` = `false` | Also alert on jobs outside the US |
+| `INCLUDE_REMOTE` = `true` | Also alert on remote jobs |
+| `LOCAL_ONLY` = `false` | Alert on the whole US, not only New York City and New Jersey |
+| `US_ONLY` = `false` | With `LOCAL_ONLY` = `false`: also alert on jobs outside the US |
 | `DISCORD_MENTION` = `@everyone` or `<@YOUR_USER_ID>` | Ping on every alert |
 
 To change which titles match, edit `TECH` near the top of `bot.py`.

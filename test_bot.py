@@ -10,7 +10,7 @@ NOW = 1_800_000_000
 
 
 def job(url, days_old=0, source="x"):
-    return bot.make_job(url, "Co", "Software Intern", [], NOW - days_old * bot.DAY, source)
+    return bot.make_job(url, "Co", "Software Intern", ["New York, NY"], NOW - days_old * bot.DAY, source)
 
 
 class Filters(unittest.TestCase):
@@ -29,8 +29,28 @@ class Filters(unittest.TestCase):
                   "Singapore", "Munich, DE", "London, UK", "Vancouver, BC", "Bogota, D.C., COL"]
         self.assertEqual([x for x in us if bot.is_foreign(x)], [])
         self.assertEqual([x for x in abroad if not bot.is_foreign(x)], [])
-        self.assertTrue(bot.location_ok(["London, UK", "New York, NY"]))
-        self.assertTrue(bot.location_ok([]))
+        with mock.patch.object(bot, "LOCAL_ONLY", False):
+            self.assertTrue(bot.location_ok(["London, UK", "New York, NY"]))
+            self.assertTrue(bot.location_ok([]))
+
+    def test_local(self):
+        near = ["NYC", "New York, NY", "New York", "New York City, NY", "Brooklyn, NY", "US-NY-New York", "Newark, NJ",
+                "Somerset, New Jersey, United States", "Jersey City", "Durham, NC, New York, NY", "Albany, New York; New York, NY"]
+        far = ["Albany, NY", "Rensselaer, New York, United States", "Rochester, New York, United States", "Austin, TX", "Remote", "Manhattan Beach, CA", "",
+               "Manhattan, KS", "United States"]
+        self.assertEqual([x for x in near if not bot.location_ok([x])], [])
+        self.assertEqual([x for x in far if bot.location_ok([x])], [])
+        self.assertTrue(bot.location_ok(["Austin, TX", "Newark, NJ"]))
+        with mock.patch.object(bot, "INCLUDE_REMOTE", True):
+            self.assertTrue(bot.location_ok(["Remote in USA"]))
+            self.assertFalse(bot.location_ok(["Remote - India"]))
+
+    def test_unwanted_location_is_remembered(self):
+        far = {**job("https://a.com/tx"), "locations": ["Austin, TX"]}
+        state = {"seen": {}, "feeds": ["S"]}
+        self.assertEqual(bot.select_new({"S": [far]}, [], state, NOW), [])
+        with mock.patch.object(bot, "LOCAL_ONLY", False):
+            self.assertEqual(bot.select_new({"S": [far]}, [], state, NOW), [])
 
     def test_same_job_same_key(self):
         u = "6ed76ce8-4156-4b60-b120-403538bd66cd"

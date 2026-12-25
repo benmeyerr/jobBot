@@ -29,6 +29,8 @@ AMAZON = "https://www.amazon.jobs/en/search.json?base_query=intern&sort=recent&r
 
 STATE_FILE = os.environ.get("STATE_FILE", "state.json")
 US_ONLY = os.environ.get("US_ONLY", "").strip().lower() != "false"
+LOCAL_ONLY = os.environ.get("LOCAL_ONLY", "").strip().lower() != "false"          # only NYC and New Jersey
+INCLUDE_REMOTE = os.environ.get("INCLUDE_REMOTE", "").strip().lower() == "true"   # also remote jobs
 FIRST_RUN_DAYS = 2   # first run: only send feed jobs this recent
 BOARD_MAX_DAYS = 7   # company boards: never alert on jobs older than this
 FORGET_DAYS = 45     # drop remembered jobs not seen anywhere for this long
@@ -83,8 +85,24 @@ def is_foreign(location):
     return bool(FOREIGN_CITY.search(location))
 
 
+NEW_JERSEY = re.compile(r"\bNJ\b|\b(?i:new jersey|jersey city|hoboken)\b")
+NYC = re.compile(r"\b(nyc|new york|manhattan(?!,? (ks|kansas|beach))|brooklyn(?!,? (oh|mn|park|center|heights))"
+                 r"|long island city|staten island|queens,? (ny|new york)|(the )?bronx)\b", re.I)
+# "Albany, New York" names the state, not the city.
+UPSTATE = re.compile(r"\b(albany|buffalo|rochester|syracuse|ithaca|binghamton|utica|troy|schenectady|saratoga springs"
+                     r"|poughkeepsie|malta|corning|endicott|niskayuna|plattsburgh|rome|clifton park|fishkill"
+                     r"|hopewell junction|rensselaer|east aurora|liverpool|owego)(,? new york( state)?)\b", re.I)
+
+
+def is_local(location):
+    return bool(NEW_JERSEY.search(location) or NYC.search(UPSTATE.sub("", location)))
+
+
 def location_ok(locations):
     locations = [loc for loc in locations if loc]
+    if LOCAL_ONLY:
+        return any(is_local(loc) or (INCLUDE_REMOTE and "remote" in loc.lower() and not is_foreign(loc))
+                   for loc in locations)
     return not US_ONLY or not locations or not all(is_foreign(loc) for loc in locations)
 
 
@@ -254,7 +272,7 @@ def read_board(entry):
     try:
         jobs = [job for job, kind in reader(slug, name)
                 if (INTERN.search(job["title"]) or INTERN.search(kind))
-                and TECH.search(job["title"]) and location_ok(job["locations"])]
+                and TECH.search(job["title"])]
         return reader.__name__, jobs, None
     except Exception as error:
         if getattr(error, "code", None) == 429:
@@ -270,7 +288,7 @@ def feed_jobs(listings, source):
         if not item.get("active") or not item.get("is_visible", True):
             continue
         reviewed = str(item.get("category") or "").startswith(TECH_CATEGORIES)
-        if (reviewed or TECH.search(item["title"])) and location_ok(item.get("locations") or []):
+        if reviewed or TECH.search(item["title"]):
             yield make_job(item["url"], item["company_name"], item["title"], item.get("locations") or [],
                            item.get("date_posted"), source)
 
@@ -302,6 +320,13 @@ def select_new(feeds, board_jobs, state, now):
     """Pick jobs to alert on. Marks skipped jobs as seen; alerted ones are marked after sending."""
     seen, today = state["seen"], int(now // DAY)
     new = {}
+    # Jobs in unwanted places are remembered too, so widening the area later
+    # alerts on new jobs only instead of every old one at once.
+    for job in [*board_jobs, *(job for jobs in feeds.values() for job in jobs)]:
+        if not location_ok(job["locations"]):
+            seen[job["key"]] = today
+    board_jobs = [job for job in board_jobs if location_ok(job["locations"])]
+    feeds = {source: [job for job in jobs if location_ok(job["locations"])] for source, jobs in feeds.items()}
     for job in board_jobs:
         if job["key"] in seen:
             seen[job["key"]] = today

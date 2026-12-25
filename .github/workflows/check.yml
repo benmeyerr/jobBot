@@ -25,6 +25,8 @@ jobs:
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
       DISCORD_MENTION: ${{ vars.DISCORD_MENTION }}
       US_ONLY: ${{ vars.US_ONLY }}
+      LOCAL_ONLY: ${{ vars.LOCAL_ONLY }}
+      INCLUDE_REMOTE: ${{ vars.INCLUDE_REMOTE }}
     steps:
       - uses: actions/checkout@v4
 
